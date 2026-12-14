@@ -9,6 +9,7 @@ import {
 } from "react";
 import { AlertCircle, CheckCircle2, Info, X } from "lucide-react";
 import { CommandPalette } from "./CommandPalette";
+import { EvaluatorGuide } from "./EvaluatorGuide";
 
 export type BrandPalette = "ocean" | "emerald" | "violet" | "amber";
 
@@ -43,6 +44,7 @@ interface AppContextValue {
   setPalette: (palette: BrandPalette) => void;
   toast: (message: string, type?: "success" | "error" | "info") => void;
   openCommandPalette: () => void;
+  startGuidedFlow: () => void;
 }
 
 const AppContext = createContext<AppContextValue | undefined>(undefined);
@@ -56,6 +58,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [palette, setPaletteState] = useState<BrandPalette>("ocean");
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [isGuideActive, setIsGuideActive] = useState(false);
 
   const toast = useCallback(
     (message: string, type: "success" | "error" | "info" = "info") => {
@@ -196,9 +199,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setPalette: (p) => applyPalette(p, true),
         toast,
         openCommandPalette: () => setPaletteOpen(true),
+        startGuidedFlow: () => setIsGuideActive(true),
       }}
     >
       {children}
+
+      <EvaluatorGuide
+        isGuideActive={isGuideActive}
+        setIsGuideActive={setIsGuideActive}
+        setUser={setUser}
+        toast={toast}
+      />
 
       <CommandPalette
         isOpen={paletteOpen}

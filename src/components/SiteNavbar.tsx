@@ -19,7 +19,6 @@ import {
   X,
 } from "lucide-react";
 import { BrandPalette, useApp } from "./AppProvider";
-import { WalkthroughModal } from "./WalkthroughModal";
 
 const PALETTE_SWATCHES: Array<{
   id: BrandPalette;
@@ -44,9 +43,9 @@ export function SiteNavbar() {
     palette,
     setPalette,
     openCommandPalette,
+    startGuidedFlow,
   } = useApp();
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [tourOpen, setTourOpen] = useState(false);
 
   const handleLogout = async () => {
     await logout();
@@ -130,11 +129,11 @@ export function SiteNavbar() {
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={() => setTourOpen(true)}
+            onClick={startGuidedFlow}
             className="inline-flex items-center gap-1.5 rounded-lg brand-soft-badge px-2.5 py-1.5 text-xs font-semibold transition hover:brightness-95"
           >
             <Compass className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Walkthrough</span>
+            <span className="hidden sm:inline">Guided Tour</span>
           </button>
 
           <button
@@ -297,8 +296,6 @@ export function SiteNavbar() {
           </div>
         </div>
       )}
-
-      <WalkthroughModal isOpen={tourOpen} onClose={() => setTourOpen(false)} />
     </header>
   );
 }

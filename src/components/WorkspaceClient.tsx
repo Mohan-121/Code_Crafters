@@ -75,6 +75,7 @@ interface WorkspaceClientProps {
   initialPresetId?: string | null;
   initialTemplateText?: string | null;
   initialTemplateTitle?: string | null;
+  initialTab?: RightTab | null;
 }
 
 export function WorkspaceClient({
@@ -82,6 +83,7 @@ export function WorkspaceClient({
   initialPresetId,
   initialTemplateText,
   initialTemplateTitle,
+  initialTab,
 }: WorkspaceClientProps) {
   const { toast } = useApp();
   const [title, setTitle] = useState(initialTemplateTitle || "Untitled Project Brief");
@@ -97,7 +99,13 @@ export function WorkspaceClient({
   const [analysis, setAnalysis] = useState<BriefAnalysisResult | null>(null);
   const [timeline, setTimeline] = useState<DiscoverySnapshot[]>([]);
   const [viewMode, setViewMode] = useState<"edit" | "evidence">("edit");
-  const [activeTab, setActiveTab] = useState<RightTab>("triage");
+  const [activeTab, setActiveTab] = useState<RightTab>(initialTab || "triage");
+
+  useEffect(() => {
+    if (initialTab) {
+      Promise.resolve().then(() => setActiveTab(initialTab));
+    }
+  }, [initialTab]);
   const [activeHighlightId, setActiveHighlightId] = useState<string | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [isLoadingBrief, setIsLoadingBrief] = useState(Boolean(briefId));
@@ -142,14 +150,14 @@ export function WorkspaceClient({
         setEstimate((prev) => prev ?? createDefaultEstimate(analyzed));
         setTimeline([createInitialSnapshot(analyzed)]);
         setViewMode("evidence");
-        setActiveTab("triage");
+        setActiveTab(initialTab || "triage");
       } catch {
         setErrorMsg("Network error while analyzing request.");
       } finally {
         setIsAnalyzing(false);
       }
     },
-    [sourceText]
+    [sourceText, initialTab]
   );
 
   // Hydrate either from DB (when briefId is present) or localStorage / URL preset
