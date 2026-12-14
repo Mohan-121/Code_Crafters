@@ -36,31 +36,31 @@ export function HeaderBar({
 }: HeaderBarProps) {
   const scoreColor =
     readinessScore >= 75
-      ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+      ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800"
       : readinessScore >= 40
-      ? "bg-amber-50 text-amber-800 border-amber-200"
-      : "bg-rose-50 text-rose-700 border-rose-200";
+      ? "bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800"
+      : "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-800";
 
   const isMultilingual = detectedLanguageHints.length > 1;
 
   return (
-    <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur print:hidden">
+    <header className="sticky top-16 z-30 border-b border-slate-200/80 bg-white/90 backdrop-blur-md dark:border-slate-800/80 dark:bg-slate-900/90 print:hidden">
       <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
         <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-900 text-white shadow-sm">
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-slate-800 to-slate-950 text-white shadow-sm dark:from-blue-600 dark:to-indigo-600">
             <ShieldCheck className="h-5 w-5" aria-hidden="true" />
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h1 className="text-lg font-bold tracking-tight text-slate-900">
-                BriefReady
+              <h1 className="text-base font-bold tracking-tight text-slate-900 dark:text-white">
+                BriefReady Workspace
               </h1>
-              <span className="hidden rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600 sm:inline-block">
+              <span className="hidden rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300 sm:inline-block">
                 Zero-Hallucination Brief Review
               </span>
             </div>
-            <p className="text-xs text-slate-500">
-              Privacy by Default: drafts stay in your browser (localStorage)
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Every confirmed fact is cited verbatim from the client request
             </p>
           </div>
         </div>
@@ -69,15 +69,15 @@ export function HeaderBar({
           {hasAnalysis && (
             <>
               {projectType && (
-                <span className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-700">
-                  <Sparkles className="h-3.5 w-3.5 text-blue-600" aria-hidden="true" />
+                <span className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                  <Sparkles className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" aria-hidden="true" />
                   {projectType}
                 </span>
               )}
 
               {isMultilingual && (
                 <span
-                  className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-xs font-medium text-indigo-700"
+                  className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-xs font-medium text-indigo-700 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300"
                   title={detectedLanguageHints.join(", ")}
                 >
                   <Globe className="h-3.5 w-3.5" aria-hidden="true" />
@@ -94,7 +94,7 @@ export function HeaderBar({
               </div>
 
               <span
-                className="hidden rounded-md bg-slate-100 px-2 py-1 text-[11px] font-medium text-slate-600 xl:inline-block"
+                className="hidden rounded-md bg-slate-100 px-2 py-1 text-[11px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300 xl:inline-block"
                 title="Every quote is verified deterministically against the pasted text"
               >
                 {analysisMode === "llm-verified"
@@ -105,16 +105,16 @@ export function HeaderBar({
               <button
                 type="button"
                 onClick={onOpenTimeline}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
               >
-                <History className="h-3.5 w-3.5 text-blue-600" aria-hidden="true" />
+                <History className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" aria-hidden="true" />
                 Timeline (v{Math.max(1, timelineCount)})
               </button>
 
               <button
                 type="button"
                 onClick={onOpenReplyMerger}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-blue-600 to-indigo-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:brightness-110"
               >
                 <MessageSquarePlus className="h-3.5 w-3.5" aria-hidden="true" />
                 Merge Client Reply
@@ -125,10 +125,10 @@ export function HeaderBar({
           <button
             type="button"
             onClick={onClearSession}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
             title="Clear pasted text and local draft"
           >
-            <Trash2 className="h-3.5 w-3.5 text-slate-500" aria-hidden="true" />
+            <Trash2 className="h-3.5 w-3.5 text-slate-500 dark:text-slate-400" aria-hidden="true" />
             Clear Session
           </button>
         </div>

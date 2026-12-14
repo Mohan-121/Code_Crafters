@@ -1,495 +1,329 @@
-"use client";
-
-import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import {
-  CheckSquare,
-  FileCheck2,
-  MessageSquareText,
+  ArrowRight,
+  CheckCircle2,
+  FileSearch,
+  Globe2,
+  History,
+  Layers,
+  MessageSquarePlus,
+  Share2,
   ShieldCheck,
+  Sparkles,
+  Zap,
 } from "lucide-react";
-import { ClientQuestionsTab } from "@/components/ClientQuestionsTab";
-import { EditableBriefTab } from "@/components/EditableBriefTab";
-import { HeaderBar } from "@/components/HeaderBar";
-import { OriginalRequestPane } from "@/components/OriginalRequestPane";
-import { PrintableBriefSheet } from "@/components/PrintableBriefSheet";
-import { ReplyMergerModal } from "@/components/ReplyMergerModal";
-import { TimelineAuditModal } from "@/components/TimelineAuditModal";
-import { TriageCiteTab } from "@/components/TriageCiteTab";
-import { calculateReadinessScore } from "@/lib/brief-engine";
-import { QuestionTone } from "@/lib/formatters";
-import { mergeClientReply } from "@/lib/reply-merger";
-import { appendDiscoverySnapshot, createInitialSnapshot } from "@/lib/timeline";
-import {
-  BriefAnalysisResult,
-  BriefFieldKey,
-  DiscoverySnapshot,
-} from "@/lib/types";
+import { DemoLoginButton } from "@/components/DemoLoginButton";
+import { LandingPreview } from "@/components/LandingPreview";
+import { SiteFooter } from "@/components/SiteFooter";
+import { SiteNavbar } from "@/components/SiteNavbar";
+import { SAMPLE_PRESETS } from "@/data/sample-presets";
 
-const STORAGE_KEY = "briefready_session_v2";
+const FEATURES = [
+  {
+    icon: FileSearch,
+    title: "Verbatim Evidence Citations",
+    description:
+      "Every confirmed requirement is anchored to exact character offsets in the client's message—zero invented timelines, budgets, or tech stacks.",
+  },
+  {
+    icon: Zap,
+    title: "Ambiguity & Effort Guardrails",
+    description:
+      "Automatically flags vague buzzwords like 'modern', 'ASAP', 'clean', or 'user-friendly' and detects hidden scope multipliers.",
+  },
+  {
+    icon: MessageSquarePlus,
+    title: "Client Reply Merger",
+    description:
+      "Paste follow-up emails or WhatsApp replies and merge new answers into your brief without losing prior context.",
+  },
+  {
+    icon: Share2,
+    title: "Shareable Client Q&A Portal",
+    description:
+      "Send clients a clean, focused link showing only the unanswered clarifying questions. Their answers flow straight back into your workspace.",
+  },
+  {
+    icon: History,
+    title: "Timeline Audit Trail",
+    description:
+      "Track every revision (v1, v2, v3) as requirements evolve from initial discovery call to signed-off scope.",
+  },
+  {
+    icon: Globe2,
+    title: "Multilingual & Chat-Ready",
+    description:
+      "Handles messy Slack threads, forwarded emails, and Hinglish WhatsApp messages with deterministic fallback.",
+  },
+];
 
-type RightTab = "triage" | "brief" | "questions";
-
-export default function HomePage() {
-  const [sourceText, setSourceText] = useState("");
-  const [analysis, setAnalysis] = useState<BriefAnalysisResult | null>(null);
-  const [timeline, setTimeline] = useState<DiscoverySnapshot[]>([]);
-  const [viewMode, setViewMode] = useState<"edit" | "evidence">("edit");
-  const [activeTab, setActiveTab] = useState<RightTab>("triage");
-  const [activeHighlightId, setActiveHighlightId] = useState<string | null>(
-    null
-  );
-  const [isAnalyzing, setIsAnalyzing] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [isReplyModalOpen, setIsReplyModalOpen] = useState(false);
-  const [isTimelineOpen, setIsTimelineOpen] = useState(false);
-  const [mergeNotice, setMergeNotice] = useState<string | null>(null);
-  const hasHydratedRef = useRef(false);
-
-  // Hydrate from browser localStorage on mount (Privacy by Default)
-  useEffect(() => {
-    let cancelled = false;
-    Promise.resolve().then(() => {
-      if (cancelled) return;
-      try {
-        const saved = localStorage.getItem(STORAGE_KEY);
-        if (saved) {
-          const parsed = JSON.parse(saved) as {
-            sourceText: string;
-            analysis: BriefAnalysisResult | null;
-            timeline?: DiscoverySnapshot[];
-          };
-          if (parsed.sourceText) setSourceText(parsed.sourceText);
-          if (parsed.analysis) {
-            setAnalysis(parsed.analysis);
-            setViewMode("evidence");
-            setTimeline(
-              parsed.timeline && parsed.timeline.length > 0
-                ? parsed.timeline
-                : [createInitialSnapshot(parsed.analysis)]
-            );
-          }
-        }
-      } catch {
-        // Ignore corrupt localStorage
-      } finally {
-        hasHydratedRef.current = true;
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  // Persist session to localStorage after initial hydration
-  useEffect(() => {
-    if (!hasHydratedRef.current) return;
-    try {
-      if (!sourceText && !analysis) {
-        localStorage.removeItem(STORAGE_KEY);
-      } else {
-        localStorage.setItem(
-          STORAGE_KEY,
-          JSON.stringify({ sourceText, analysis, timeline })
-        );
-      }
-    } catch {
-      // Ignore storage quota errors
-    }
-  }, [sourceText, analysis, timeline]);
-
-  const handleAnalyze = async (textOverride?: string) => {
-    const textToAnalyze = (textOverride ?? sourceText).trim();
-    if (!textToAnalyze) return;
-
-    setIsAnalyzing(true);
-    setErrorMsg(null);
-    setMergeNotice(null);
-    setActiveHighlightId(null);
-
-    try {
-      const res = await fetch("/api/analyze", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sourceText: textToAnalyze }),
-      });
-
-      const data = await res.json();
-      if (!res.ok) {
-        setErrorMsg(data.error || "Analysis failed.");
-        return;
-      }
-
-      const analyzed = data as BriefAnalysisResult;
-      setAnalysis(analyzed);
-      setTimeline([createInitialSnapshot(analyzed)]);
-      setViewMode("evidence");
-      setActiveTab("triage");
-    } catch {
-      setErrorMsg("Network error while analyzing request.");
-    } finally {
-      setIsAnalyzing(false);
-    }
-  };
-
-  const handleClearSession = () => {
-    setSourceText("");
-    setAnalysis(null);
-    setTimeline([]);
-    setViewMode("edit");
-    setActiveTab("triage");
-    setActiveHighlightId(null);
-    setErrorMsg(null);
-    setMergeNotice(null);
-    try {
-      localStorage.removeItem(STORAGE_KEY);
-    } catch {
-      // Ignore
-    }
-  };
-
-  const handleJumpToQuote = (id: string) => {
-    setViewMode("evidence");
-    setActiveHighlightId(id);
-  };
-
-  const handleUpdateBriefField = (key: BriefFieldKey, newValue: string) => {
-    if (!analysis) return;
-    const updatedFields = analysis.briefFields.map((f) => {
-      if (f.key !== key) return f;
-      const isTbc =
-        !newValue.trim() ||
-        newValue.trim().toLowerCase() === "to be confirmed";
-      return {
-        ...f,
-        value: newValue,
-        status: isTbc ? ("missing" as const) : ("confirmed" as const),
-        isEdited: true,
-      };
-    });
-
-    const newScore = calculateReadinessScore(
-      updatedFields,
-      analysis.projectType
-    );
-    const nextAnalysis: BriefAnalysisResult = {
-      ...analysis,
-      briefFields: updatedFields,
-      readinessScore: newScore,
-    };
-
-    setAnalysis(nextAnalysis);
-
-    // Record manual edit snapshot if latest snapshot is already manual_edit on same key?
-    // Update the latest snapshot in-place if it's a consecutive manual_edit, or append a new snapshot!
-    setTimeline((prev) => {
-      const last = prev[prev.length - 1];
-      if (last && last.kind === "manual_edit") {
-        const previousBase = prev[prev.length - 2] ?? last;
-        const recomputed = appendDiscoverySnapshot(
-          prev.slice(0, -1),
-          "manual_edit",
-          `Manual edit updated brief fields (Readiness ${previousBase.readinessScore}% -> ${newScore}%)`,
-          nextAnalysis
-        );
-        return recomputed;
-      }
-      return appendDiscoverySnapshot(
-        prev,
-        "manual_edit",
-        `Manual edit updated brief fields (Readiness ${analysis.readinessScore}% -> ${newScore}%)`,
-        nextAnalysis
-      );
-    });
-  };
-
-  const handleToggleChecklist = (id: string) => {
-    if (!analysis) return;
-    setAnalysis({
-      ...analysis,
-      checklist: analysis.checklist.map((item) =>
-        item.id === id ? { ...item, checked: !item.checked } : item
-      ),
-    });
-  };
-
-  const handleUpdateChecklistText = (id: string, text: string) => {
-    if (!analysis) return;
-    setAnalysis({
-      ...analysis,
-      checklist: analysis.checklist.map((item) =>
-        item.id === id ? { ...item, text } : item
-      ),
-    });
-  };
-
-  const handleAddChecklistItem = (text: string) => {
-    if (!analysis) return;
-    setAnalysis({
-      ...analysis,
-      checklist: [
-        ...analysis.checklist,
-        {
-          id: `chk-custom-${Date.now()}`,
-          text,
-          checked: false,
-          status: "confirmed",
-        },
-      ],
-    });
-  };
-
-  const handleToggleGuardrail = (id: string) => {
-    if (!analysis) return;
-    setAnalysis({
-      ...analysis,
-      guardrailClauses: analysis.guardrailClauses.map((c) =>
-        c.id === id ? { ...c, included: !c.included } : c
-      ),
-    });
-  };
-
-  const handleToggleQuestion = (id: string) => {
-    if (!analysis) return;
-    setAnalysis({
-      ...analysis,
-      questions: analysis.questions.map((q) =>
-        q.id === id ? { ...q, included: !q.included } : q
-      ),
-    });
-  };
-
-  const handleUpdateQuestionText = (
-    id: string,
-    tone: QuestionTone,
-    text: string
-  ) => {
-    if (!analysis) return;
-    setAnalysis({
-      ...analysis,
-      questions: analysis.questions.map((q) => {
-        if (q.id !== id) return q;
-        return tone === "friendly"
-          ? { ...q, friendlyText: text }
-          : { ...q, formalText: text };
-      }),
-    });
-  };
-
-  const handleMergeReply = (replyText: string) => {
-    if (!analysis) return;
-    const prevScore = analysis.readinessScore;
-    const summary = mergeClientReply(analysis, replyText);
-    setAnalysis(summary.updatedResult);
-    setTimeline((prev) =>
-      appendDiscoverySnapshot(
-        prev,
-        "reply_merged",
-        `Merged client reply: resolved ${summary.resolvedFields.length} field(s) (${prevScore}% -> ${summary.updatedResult.readinessScore}%)`,
-        summary.updatedResult,
-        replyText.trim()
-      )
-    );
-    setActiveTab("brief");
-    if (summary.resolvedFields.length > 0) {
-      setMergeNotice(
-        `Merged client reply: resolved ${summary.resolvedFields.length} field(s) with ${summary.newCitationsCount} verified quote(s). Readiness Score is now ${summary.updatedResult.readinessScore}%.`
-      );
-    } else {
-      setMergeNotice(
-        "No new rubric fields were automatically resolved from that reply—you can edit any brief field directly."
-      );
-    }
-  };
-
+export default function LandingPage() {
   return (
-    <div className="flex min-h-screen flex-col bg-slate-50">
-      <HeaderBar
-        hasAnalysis={Boolean(analysis)}
-        readinessScore={analysis?.readinessScore ?? 0}
-        projectType={analysis?.projectType}
-        analysisMode={analysis?.analysisMode}
-        detectedLanguageHints={analysis?.detectedLanguageHints}
-        timelineCount={timeline.length}
-        onOpenTimeline={() => setIsTimelineOpen(true)}
-        onOpenReplyMerger={() => setIsReplyModalOpen(true)}
-        onClearSession={handleClearSession}
-      />
+    <div className="flex min-h-screen flex-col">
+      <SiteNavbar />
 
-      <main
-        id="main-workspace"
-        className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 print:hidden"
-      >
-        {errorMsg && (
-          <div
-            role="alert"
-            className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-800"
-          >
-            {errorMsg}
+      <main id="main-content" className="flex-1">
+        {/* Hero Section */}
+        <section className="relative overflow-hidden border-b border-slate-200/80 bg-white bg-grid-pattern hero-mesh dark:border-slate-800/80 dark:bg-slate-950">
+          <div className="pointer-events-none absolute -top-24 left-1/4 h-96 w-96 rounded-full bg-blue-500/15 blur-3xl dark:bg-blue-600/15" />
+          <div className="pointer-events-none absolute top-10 right-1/4 h-80 w-80 rounded-full bg-indigo-500/15 blur-3xl dark:bg-indigo-600/15" />
+
+          <div className="relative mx-auto grid max-w-7xl items-center gap-12 px-4 py-16 sm:px-6 lg:grid-cols-12 lg:py-24">
+            <div className="space-y-6 lg:col-span-6">
+              <div className="inline-flex items-center gap-2 rounded-full border border-blue-200 bg-blue-50/90 px-3.5 py-1 text-xs font-semibold text-blue-700 dark:border-blue-800/70 dark:bg-blue-950/70 dark:text-blue-300">
+                <ShieldCheck className="h-3.5 w-3.5" />
+                Zero-Hallucination Project Discovery
+              </div>
+
+              <h1 className="text-4xl font-extrabold tracking-tight text-slate-900 sm:text-5xl dark:text-white">
+                Turn messy client chats into{" "}
+                <span className="brand-gradient-text">
+                  verified project briefs
+                </span>
+              </h1>
+
+              <p className="max-w-xl text-base leading-relaxed text-slate-600 sm:text-lg dark:text-slate-300">
+                BriefReady separates confirmed facts from assumptions. Paste any
+                WhatsApp, Slack, or email thread to get cited requirements,
+                readiness scoring, and risk-ranked clarifying questions—in
+                seconds.
+              </p>
+
+              <div className="flex flex-wrap items-center gap-3 pt-2">
+                <Link
+                  href="/workspace"
+                  className="inline-flex items-center gap-2 rounded-xl brand-gradient px-6 py-3 text-sm font-semibold text-white shadow-lg transition hover:brightness-110"
+                >
+                  Open Live Workspace
+                  <ArrowRight className="h-4 w-4" />
+                </Link>
+                <DemoLoginButton />
+                <Link
+                  href="/register"
+                  className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-5 py-3 text-sm font-semibold text-slate-800 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800"
+                >
+                  Create Account
+                </Link>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-2 text-xs font-medium text-slate-500 dark:text-slate-400">
+                <span className="inline-flex items-center gap-1.5">
+                  <CheckCircle2 className="h-4 w-4 text-emerald-500" />
+                  100% Verbatim Quote Verified
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <CheckCircle2 className="h-4 w-4 text-emerald-500" />
+                  Works Offline / Deterministic Mode
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <CheckCircle2 className="h-4 w-4 text-emerald-500" />
+                  Shareable Client Q&amp;A Links
+                </span>
+              </div>
+            </div>
+
+            <div className="lg:col-span-6">
+              <LandingPreview />
+            </div>
           </div>
-        )}
+        </section>
 
-        {mergeNotice && (
-          <div
-            role="status"
-            className="mb-4 flex items-center justify-between rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-xs font-medium text-blue-900"
-          >
-            <span>{mergeNotice}</span>
-            <button
-              type="button"
-              onClick={() => setMergeNotice(null)}
-              className="ml-4 font-semibold text-blue-700 hover:underline"
-            >
-              Dismiss
-            </button>
-          </div>
-        )}
-
-        {/* Split-Screen Workspace */}
-        <div className="grid gap-6 lg:grid-cols-12">
-          {/* Left Pane: Original Request & Verbatim Highlights */}
-          <div className="lg:col-span-5">
-            <OriginalRequestPane
-              sourceText={sourceText}
-              onSourceTextChange={setSourceText}
-              onAnalyze={handleAnalyze}
-              isAnalyzing={isAnalyzing}
-              viewMode={viewMode}
-              onViewModeChange={setViewMode}
-              confirmed={analysis?.confirmed ?? []}
-              unclear={analysis?.unclear ?? []}
-              vagueTerms={analysis?.vagueTerms ?? []}
-              activeHighlightId={activeHighlightId}
-              onSelectHighlight={setActiveHighlightId}
-            />
-          </div>
-
-          {/* Right Pane: Triage & Cite / Editable Brief / Client Questions */}
-          <section
-            aria-label="Verified Brief Workspace"
-            className="flex flex-col rounded-2xl border border-slate-200 bg-white shadow-sm lg:col-span-7"
-          >
-            {!analysis ? (
-              <div className="flex flex-1 flex-col items-center justify-center p-10 text-center">
-                <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 text-slate-700">
-                  <ShieldCheck className="h-6 w-6" aria-hidden="true" />
-                </div>
-                <h2 className="text-base font-bold text-slate-900">
-                  Paste a client message or pick a sample preset
-                </h2>
-                <p className="mt-1.5 max-w-md text-xs leading-relaxed text-slate-500">
-                  BriefReady separates confirmed facts from assumptions using
-                  two-pass verbatim quote verification. Unresolved items stay
-                  marked <code className="rounded bg-slate-100 px-1">To be confirmed</code>,
-                  and clarifying questions are ranked by scope-creep risk.
+        {/* Metrics / Trust Strip */}
+        <section className="border-b border-slate-200/80 bg-white/80 py-8 dark:border-slate-800/80 dark:bg-slate-950/80">
+          <div className="mx-auto grid max-w-7xl grid-cols-2 gap-6 px-4 text-center sm:px-6 lg:grid-cols-4">
+            {[
+              { value: "0%", label: "Hallucinated Assumptions" },
+              { value: "10-Point", label: "Discovery Rubric" },
+              { value: "2-Pass", label: "Verbatim Verification" },
+              { value: "1-Click", label: "Client SOW & Portal" },
+            ].map((stat) => (
+              <div key={stat.label} className="space-y-1">
+                <p className="brand-gradient-text text-2xl font-extrabold sm:text-3xl">
+                  {stat.value}
+                </p>
+                <p className="text-xs font-medium text-slate-600 dark:text-slate-400">
+                  {stat.label}
                 </p>
               </div>
-            ) : (
-              <>
-                {/* Right Pane Tabs */}
+            ))}
+          </div>
+        </section>
+
+        {/* How It Works */}
+        <section className="border-b border-slate-200/80 bg-slate-50/70 py-16 dark:border-slate-800 dark:bg-slate-900/40">
+          <div className="mx-auto max-w-7xl px-4 sm:px-6">
+            <div className="mx-auto max-w-2xl text-center">
+              <h2 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl dark:text-white">
+                How our 2-Pass Anti-Hallucination Engine works
+              </h2>
+              <p className="mt-3 text-sm text-slate-600 sm:text-base dark:text-slate-400">
+                Generic AI tools invent missing details to sound helpful.
+                BriefReady refuses to guess—every claim must pass deterministic
+                verification.
+              </p>
+            </div>
+
+            <div className="mt-12 grid gap-6 md:grid-cols-3">
+              {[
+                {
+                  step: "01",
+                  title: "Paste or Upload Thread",
+                  desc: "Drop in a raw client email, Slack dump, or WhatsApp chat—even informal Hinglish.",
+                },
+                {
+                  step: "02",
+                  title: "2-Pass Verbatim Verification",
+                  desc: "Pass 1 extracts candidate facts; Pass 2 verifies every quote character-for-character against the source text.",
+                },
+                {
+                  step: "03",
+                  title: "Send Questions & Merge Replies",
+                  desc: "Share a clean Q&A link with your client, merge their answers into Timeline v2, and export a ready-to-build brief.",
+                },
+              ].map((item) => (
                 <div
-                  className="flex flex-wrap items-center gap-1 border-b border-slate-200 px-4 pt-3"
-                  role="tablist"
-                  aria-label="Brief workspace sections"
+                  key={item.step}
+                  className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900"
                 >
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={activeTab === "triage"}
-                    onClick={() => setActiveTab("triage")}
-                    className={`inline-flex items-center gap-1.5 border-b-2 px-3 pb-3 text-xs font-semibold transition ${
-                      activeTab === "triage"
-                        ? "border-slate-900 text-slate-900"
-                        : "border-transparent text-slate-500 hover:text-slate-800"
-                    }`}
-                  >
-                    <CheckSquare className="h-3.5 w-3.5" aria-hidden="true" />
-                    Triage &amp; Cite
-                  </button>
-
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={activeTab === "brief"}
-                    onClick={() => setActiveTab("brief")}
-                    className={`inline-flex items-center gap-1.5 border-b-2 px-3 pb-3 text-xs font-semibold transition ${
-                      activeTab === "brief"
-                        ? "border-slate-900 text-slate-900"
-                        : "border-transparent text-slate-500 hover:text-slate-800"
-                    }`}
-                  >
-                    <FileCheck2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    Editable Brief &amp; Checklist
-                  </button>
-
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={activeTab === "questions"}
-                    onClick={() => setActiveTab("questions")}
-                    className={`inline-flex items-center gap-1.5 border-b-2 px-3 pb-3 text-xs font-semibold transition ${
-                      activeTab === "questions"
-                        ? "border-slate-900 text-slate-900"
-                        : "border-transparent text-slate-500 hover:text-slate-800"
-                    }`}
-                  >
-                    <MessageSquareText className="h-3.5 w-3.5" aria-hidden="true" />
-                    Client Questions ({analysis.questions.length})
-                  </button>
+                  <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-blue-50 font-mono text-xs font-bold text-blue-700 dark:bg-blue-950/70 dark:text-blue-300">
+                    {item.step}
+                  </span>
+                  <h3 className="mt-4 text-lg font-semibold text-slate-900 dark:text-white">
+                    {item.title}
+                  </h3>
+                  <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-400">
+                    {item.desc}
+                  </p>
                 </div>
+              ))}
+            </div>
+          </div>
+        </section>
 
-                <div className="flex-1 p-4 sm:p-5">
-                  {activeTab === "triage" && (
-                    <TriageCiteTab
-                      analysis={analysis}
-                      activeHighlightId={activeHighlightId}
-                      onJumpToQuote={handleJumpToQuote}
-                    />
-                  )}
+        {/* Features Grid */}
+        <section id="features" className="py-16 sm:py-20">
+          <div className="mx-auto max-w-7xl px-4 sm:px-6">
+            <div className="mx-auto max-w-2xl text-center">
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-blue-600 dark:text-blue-400">
+                <Layers className="h-3.5 w-3.5" />
+                Built for Real Discovery
+              </span>
+              <h2 className="mt-2 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl dark:text-white">
+                Everything you need from first message to signed scope
+              </h2>
+            </div>
 
-                  {activeTab === "brief" && (
-                    <EditableBriefTab
-                      projectType={analysis.projectType}
-                      readinessScore={analysis.readinessScore}
-                      fields={analysis.briefFields}
-                      checklist={analysis.checklist}
-                      effortSummary={analysis.effortSummary}
-                      guardrailClauses={analysis.guardrailClauses}
-                      onUpdateField={handleUpdateBriefField}
-                      onToggleChecklist={handleToggleChecklist}
-                      onUpdateChecklistText={handleUpdateChecklistText}
-                      onAddChecklistItem={handleAddChecklistItem}
-                      onToggleGuardrail={handleToggleGuardrail}
-                    />
-                  )}
+            <div className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+              {FEATURES.map((f) => {
+                const Icon = f.icon;
+                return (
+                  <div
+                    key={f.title}
+                    className="group glass-card rounded-2xl border border-slate-200/80 p-6 ring-1 ring-slate-900/5 transition duration-200 hover:-translate-y-1 hover:border-blue-300 dark:border-slate-800 dark:ring-white/5 dark:hover:border-blue-700"
+                  >
+                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-blue-600 transition group-hover:bg-blue-600 group-hover:text-white dark:bg-blue-950/60 dark:text-blue-400">
+                      <Icon className="h-5 w-5" />
+                    </div>
+                    <h3 className="mt-4 text-base font-semibold text-slate-900 dark:text-white">
+                      {f.title}
+                    </h3>
+                    <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-400">
+                      {f.description}
+                    </p>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </section>
 
-                  {activeTab === "questions" && (
-                    <ClientQuestionsTab
-                      questions={analysis.questions}
-                      onToggleQuestion={handleToggleQuestion}
-                      onUpdateQuestionText={handleUpdateQuestionText}
-                    />
-                  )}
-                </div>
-              </>
-            )}
-          </section>
-        </div>
+        {/* Live Presets Strip */}
+        <section
+          id="presets"
+          className="border-t border-slate-200/80 bg-slate-50/70 py-16 dark:border-slate-800 dark:bg-slate-900/40"
+        >
+          <div className="mx-auto max-w-7xl px-4 sm:px-6">
+            <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+              <div>
+                <h2 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
+                  Try a live sample request
+                </h2>
+                <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+                  Click any realistic client message to launch it directly in
+                  the interactive workspace.
+                </p>
+              </div>
+              <Link
+                href="/templates"
+                className="inline-flex items-center gap-1.5 text-sm font-semibold text-blue-600 hover:underline dark:text-blue-400"
+              >
+                Browse all templates <ArrowRight className="h-4 w-4" />
+              </Link>
+            </div>
+
+            <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {SAMPLE_PRESETS.slice(0, 3).map((preset) => (
+                <Link
+                  key={preset.id}
+                  href={`/workspace?preset=${encodeURIComponent(preset.id)}`}
+                  className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 transition hover:border-blue-400 hover:shadow-md dark:border-slate-800 dark:bg-slate-900 dark:hover:border-blue-700"
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-semibold text-slate-900 dark:text-white">
+                        {preset.label}
+                      </span>
+                      <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                        {preset.channel}
+                      </span>
+                    </div>
+                    <p className="mt-3 line-clamp-3 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                      &ldquo;{preset.text}&rdquo;
+                    </p>
+                  </div>
+                  <span className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-blue-600 dark:text-blue-400">
+                    Analyze in Workspace <ArrowRight className="h-3.5 w-3.5" />
+                  </span>
+                </Link>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* Bottom CTA */}
+        <section className="py-16">
+          <div className="mx-auto max-w-5xl px-4 sm:px-6">
+            <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-slate-900 via-blue-950 to-indigo-950 px-6 py-12 text-center text-white shadow-xl sm:px-12">
+              <Sparkles className="mx-auto h-8 w-8 text-blue-400" />
+              <h2 className="mt-4 text-2xl font-bold sm:text-3xl">
+                Stop guessing what your client meant.
+              </h2>
+              <p className="mx-auto mt-3 max-w-xl text-sm text-slate-300 sm:text-base">
+                Create a free account to save multi-project briefs, generate
+                shareable client Q&amp;A portals, and track every scope
+                decision.
+              </p>
+              <div className="mt-7 flex flex-wrap justify-center gap-3">
+                <Link
+                  href="/register"
+                  className="inline-flex items-center gap-2 rounded-xl bg-white px-6 py-3 text-sm font-semibold text-slate-900 transition hover:bg-slate-100"
+                >
+                  Get Started Free
+                  <ArrowRight className="h-4 w-4" />
+                </Link>
+                <Link
+                  href="/about"
+                  className="inline-flex items-center gap-2 rounded-xl border border-white/25 px-6 py-3 text-sm font-semibold text-white transition hover:bg-white/10"
+                >
+                  Read How It Works
+                </Link>
+              </div>
+            </div>
+          </div>
+        </section>
       </main>
 
-      {/* Print-Ready PDF Sheet (visible only when window.print() is triggered) */}
-      {analysis && <PrintableBriefSheet analysis={analysis} />}
-
-      <ReplyMergerModal
-        isOpen={isReplyModalOpen}
-        onClose={() => setIsReplyModalOpen(false)}
-        onMergeReply={handleMergeReply}
-      />
-
-      <TimelineAuditModal
-        isOpen={isTimelineOpen}
-        onClose={() => setIsTimelineOpen(false)}
-        timeline={timeline}
-      />
+      <SiteFooter />
     </div>
   );
 }
