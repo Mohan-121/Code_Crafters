@@ -20,3 +20,13 @@
 .quote-highlight-active {
   animation: quotePulse 1.1s ease-out 2;
 }
+
+@media print {
+  @page {
+    size: A4;
+    margin: 14mm;
+  }
+  body {
+    background: #ffffff !important;
+  }
+}

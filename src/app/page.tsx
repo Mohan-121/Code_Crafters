@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   CheckSquare,
   FileCheck2,
@@ -11,20 +11,28 @@ import { ClientQuestionsTab } from "@/components/ClientQuestionsTab";
 import { EditableBriefTab } from "@/components/EditableBriefTab";
 import { HeaderBar } from "@/components/HeaderBar";
 import { OriginalRequestPane } from "@/components/OriginalRequestPane";
+import { PrintableBriefSheet } from "@/components/PrintableBriefSheet";
 import { ReplyMergerModal } from "@/components/ReplyMergerModal";
+import { TimelineAuditModal } from "@/components/TimelineAuditModal";
 import { TriageCiteTab } from "@/components/TriageCiteTab";
 import { calculateReadinessScore } from "@/lib/brief-engine";
 import { QuestionTone } from "@/lib/formatters";
 import { mergeClientReply } from "@/lib/reply-merger";
-import { BriefAnalysisResult, BriefFieldKey } from "@/lib/types";
+import { appendDiscoverySnapshot, createInitialSnapshot } from "@/lib/timeline";
+import {
+  BriefAnalysisResult,
+  BriefFieldKey,
+  DiscoverySnapshot,
+} from "@/lib/types";
 
-const STORAGE_KEY = "briefready_session_v1";
+const STORAGE_KEY = "briefready_session_v2";
 
 type RightTab = "triage" | "brief" | "questions";
 
 export default function HomePage() {
   const [sourceText, setSourceText] = useState("");
   const [analysis, setAnalysis] = useState<BriefAnalysisResult | null>(null);
+  const [timeline, setTimeline] = useState<DiscoverySnapshot[]>([]);
   const [viewMode, setViewMode] = useState<"edit" | "evidence">("edit");
   const [activeTab, setActiveTab] = useState<RightTab>("triage");
   const [activeHighlightId, setActiveHighlightId] = useState<string | null>(
@@ -33,43 +41,61 @@ export default function HomePage() {
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isReplyModalOpen, setIsReplyModalOpen] = useState(false);
+  const [isTimelineOpen, setIsTimelineOpen] = useState(false);
   const [mergeNotice, setMergeNotice] = useState<string | null>(null);
+  const hasHydratedRef = useRef(false);
 
   // Hydrate from browser localStorage on mount (Privacy by Default)
   useEffect(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved) as {
-          sourceText: string;
-          analysis: BriefAnalysisResult | null;
-        };
-        if (parsed.sourceText) setSourceText(parsed.sourceText);
-        if (parsed.analysis) {
-          setAnalysis(parsed.analysis);
-          setViewMode("evidence");
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (cancelled) return;
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved) as {
+            sourceText: string;
+            analysis: BriefAnalysisResult | null;
+            timeline?: DiscoverySnapshot[];
+          };
+          if (parsed.sourceText) setSourceText(parsed.sourceText);
+          if (parsed.analysis) {
+            setAnalysis(parsed.analysis);
+            setViewMode("evidence");
+            setTimeline(
+              parsed.timeline && parsed.timeline.length > 0
+                ? parsed.timeline
+                : [createInitialSnapshot(parsed.analysis)]
+            );
+          }
         }
+      } catch {
+        // Ignore corrupt localStorage
+      } finally {
+        hasHydratedRef.current = true;
       }
-    } catch {
-      // Ignore corrupt localStorage
-    }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  // Persist session to localStorage
+  // Persist session to localStorage after initial hydration
   useEffect(() => {
+    if (!hasHydratedRef.current) return;
     try {
       if (!sourceText && !analysis) {
         localStorage.removeItem(STORAGE_KEY);
       } else {
         localStorage.setItem(
           STORAGE_KEY,
-          JSON.stringify({ sourceText, analysis })
+          JSON.stringify({ sourceText, analysis, timeline })
         );
       }
     } catch {
       // Ignore storage quota errors
     }
-  }, [sourceText, analysis]);
+  }, [sourceText, analysis, timeline]);
 
   const handleAnalyze = async (textOverride?: string) => {
     const textToAnalyze = (textOverride ?? sourceText).trim();
@@ -93,7 +119,9 @@ export default function HomePage() {
         return;
       }
 
-      setAnalysis(data as BriefAnalysisResult);
+      const analyzed = data as BriefAnalysisResult;
+      setAnalysis(analyzed);
+      setTimeline([createInitialSnapshot(analyzed)]);
       setViewMode("evidence");
       setActiveTab("triage");
     } catch {
@@ -106,6 +134,7 @@ export default function HomePage() {
   const handleClearSession = () => {
     setSourceText("");
     setAnalysis(null);
+    setTimeline([]);
     setViewMode("edit");
     setActiveTab("triage");
     setActiveHighlightId(null);
@@ -142,10 +171,34 @@ export default function HomePage() {
       updatedFields,
       analysis.projectType
     );
-    setAnalysis({
+    const nextAnalysis: BriefAnalysisResult = {
       ...analysis,
       briefFields: updatedFields,
       readinessScore: newScore,
+    };
+
+    setAnalysis(nextAnalysis);
+
+    // Record manual edit snapshot if latest snapshot is already manual_edit on same key?
+    // Update the latest snapshot in-place if it's a consecutive manual_edit, or append a new snapshot!
+    setTimeline((prev) => {
+      const last = prev[prev.length - 1];
+      if (last && last.kind === "manual_edit") {
+        const previousBase = prev[prev.length - 2] ?? last;
+        const recomputed = appendDiscoverySnapshot(
+          prev.slice(0, -1),
+          "manual_edit",
+          `Manual edit updated brief fields (Readiness ${previousBase.readinessScore}% -> ${newScore}%)`,
+          nextAnalysis
+        );
+        return recomputed;
+      }
+      return appendDiscoverySnapshot(
+        prev,
+        "manual_edit",
+        `Manual edit updated brief fields (Readiness ${analysis.readinessScore}% -> ${newScore}%)`,
+        nextAnalysis
+      );
     });
   };
 
@@ -185,6 +238,16 @@ export default function HomePage() {
     });
   };
 
+  const handleToggleGuardrail = (id: string) => {
+    if (!analysis) return;
+    setAnalysis({
+      ...analysis,
+      guardrailClauses: analysis.guardrailClauses.map((c) =>
+        c.id === id ? { ...c, included: !c.included } : c
+      ),
+    });
+  };
+
   const handleToggleQuestion = (id: string) => {
     if (!analysis) return;
     setAnalysis({
@@ -214,8 +277,18 @@ export default function HomePage() {
 
   const handleMergeReply = (replyText: string) => {
     if (!analysis) return;
+    const prevScore = analysis.readinessScore;
     const summary = mergeClientReply(analysis, replyText);
     setAnalysis(summary.updatedResult);
+    setTimeline((prev) =>
+      appendDiscoverySnapshot(
+        prev,
+        "reply_merged",
+        `Merged client reply: resolved ${summary.resolvedFields.length} field(s) (${prevScore}% -> ${summary.updatedResult.readinessScore}%)`,
+        summary.updatedResult,
+        replyText.trim()
+      )
+    );
     setActiveTab("brief");
     if (summary.resolvedFields.length > 0) {
       setMergeNotice(
@@ -235,13 +308,16 @@ export default function HomePage() {
         readinessScore={analysis?.readinessScore ?? 0}
         projectType={analysis?.projectType}
         analysisMode={analysis?.analysisMode}
+        detectedLanguageHints={analysis?.detectedLanguageHints}
+        timelineCount={timeline.length}
+        onOpenTimeline={() => setIsTimelineOpen(true)}
         onOpenReplyMerger={() => setIsReplyModalOpen(true)}
         onClearSession={handleClearSession}
       />
 
       <main
         id="main-workspace"
-        className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6"
+        className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 print:hidden"
       >
         {errorMsg && (
           <div
@@ -376,10 +452,13 @@ export default function HomePage() {
                       readinessScore={analysis.readinessScore}
                       fields={analysis.briefFields}
                       checklist={analysis.checklist}
+                      effortSummary={analysis.effortSummary}
+                      guardrailClauses={analysis.guardrailClauses}
                       onUpdateField={handleUpdateBriefField}
                       onToggleChecklist={handleToggleChecklist}
                       onUpdateChecklistText={handleUpdateChecklistText}
                       onAddChecklistItem={handleAddChecklistItem}
+                      onToggleGuardrail={handleToggleGuardrail}
                     />
                   )}
 
@@ -397,10 +476,19 @@ export default function HomePage() {
         </div>
       </main>
 
+      {/* Print-Ready PDF Sheet (visible only when window.print() is triggered) */}
+      {analysis && <PrintableBriefSheet analysis={analysis} />}
+
       <ReplyMergerModal
         isOpen={isReplyModalOpen}
         onClose={() => setIsReplyModalOpen(false)}
         onMergeReply={handleMergeReply}
+      />
+
+      <TimelineAuditModal
+        isOpen={isTimelineOpen}
+        onClose={() => setIsTimelineOpen(false)}
+        timeline={timeline}
       />
     </div>
   );

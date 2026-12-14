@@ -16,13 +16,23 @@ function detectProjectType(text: string): ProjectType {
     return "E-Commerce";
   }
   if (
-    /\b(website|landing\s*page|portfolio|marketing\s*site|brochure\s*site|bakery|clinic|restaurant)\b/.test(
+    /\b(website|landing\s*page|portfolio|marketing\s*site|brochure\s*site|bakery|clinic|restaurant|dukaan)\b/.test(
       lower
     )
   ) {
     return "Marketing Site";
   }
   return "General Web Project";
+}
+
+export function detectLanguageHints(sourceText: string): string[] {
+  const hints = ["English"];
+  const hinglishOrInformal =
+    /\b(?:jaldi|fatafat|kal\s+tak|parso\s+tak|achha|accha|mast|sundar|badhiya|sasta|kam\s+budget|ke\s+liye|banwana|banani|chahiye|dukaan|tmrw|by\s+eo[dw])\b/i;
+  if (hinglishOrInformal.test(sourceText)) {
+    hints.push("Hinglish / Informal Chat");
+  }
+  return hints;
 }
 
 /**
@@ -112,9 +122,10 @@ export function runDeterministicPass1(sourceText: string): Pass1Extraction {
     );
   }
 
-  // 2. Target Domain / Business
+  // 2. Target Domain / Business (English + Hinglish "ke liye")
   const domainPatterns = [
     /\bfor\s+(?:my|our|a|an)\s+([a-z0-9\s&-]{2,35}?)(?=\s+(?:with|by|and|that|so|in|asap|quickly)|[.,!?;]|$)/i,
+    /\b(?:meri|hamari|hamare|apni|mere)\s+([a-z0-9\s&-]{2,30}?)\s+ke\s+liye\b/i,
   ];
   for (const dp of domainPatterns) {
     const m = sourceText.match(dp);
@@ -127,6 +138,7 @@ export function runDeterministicPass1(sourceText: string): Pass1Extraction {
   // 3. Explicit Features
   const featurePatterns: Array<{ regex: RegExp; label: string }> = [
     { regex: /\bcontact\s+form\b/i, label: "Feature: Contact form" },
+    { regex: /\bwhatsapp\s+(?:button|chat|order|integration|link)\b/i, label: "Feature: WhatsApp integration" },
     { regex: /\bpatient\s+login\b/i, label: "Feature: Patient login" },
     { regex: /\b(?:user\s+)?login\b/i, label: "Feature: User login" },
     { regex: /\bappointment\s+calendar\b/i, label: "Feature: Appointment calendar" },
@@ -163,8 +175,10 @@ export function runDeterministicPass1(sourceText: string): Pass1Extraction {
     }
   }
 
-  // 5. Explicit Budget
-  const budgetMatch = sourceText.match(/(?:[$€£₹]\s?\d[\d,]*(?:\s*-\s*[$€£₹]?\s?\d[\d,]*)?|\b\d[\d,]*\s*(?:usd|eur|inr)\b)/i);
+  // 5. Explicit Budget (supports $, €, £, ₹, USD/EUR/INR, rs/rupees, and 15k)
+  const budgetMatch = sourceText.match(
+    /(?:[$€£₹]\s?\d[\d,]*(?:\s*-\s*[$€£₹]?\s?\d[\d,]*)?|\b\d[\d,]*\s*(?:usd|eur|inr|rs\.?|rupees)\b|\b\d+k\s*(?:budget|rs\.?|rupees|inr|usd)?\b)/i
+  );
   if (budgetMatch) {
     addConfirmed("Budget", `Budget: ${budgetMatch[0]}`, budgetMatch[0], "budget");
   }
@@ -188,7 +202,7 @@ export function runDeterministicPass1(sourceText: string): Pass1Extraction {
     /\b(?:by\s+)?(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+\d{1,2}(?:st|nd|rd|th)?\b|\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\b/i
   );
   const relativeDateMatch = sourceText.match(
-    /\b(?:by\s+)?(?:next|this)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|week|month)\b/i
+    /\b(?:by\s+)?(?:next|this)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|week|month)\b|\b(?:kal|parso)\s+tak\b|\btmrw\b|\bby\s+eo[dw]\b/i
   );
 
   if (concreteDateMatch) {
@@ -203,7 +217,7 @@ export function runDeterministicPass1(sourceText: string): Pass1Extraction {
     );
   }
 
-  // 9. Vague / Unclear terms that need clarification
+  // 9. Vague / Unclear terms that need clarification (English + Hinglish)
   const unclearLexiconChecks: Array<{
     regex: RegExp;
     label: string;
@@ -221,6 +235,18 @@ export function runDeterministicPass1(sourceText: string): Pass1Extraction {
       label: "Subjective aesthetic: 'clean'",
       reason: "'Clean' can mean minimal layout, fewer sections, or specific typography.",
       fieldKey: "definitionOfDone",
+    },
+    {
+      regex: /\b(?:accha|achha|badhiya)\s+sa\b|\bmast\b|\bsundar\b/i,
+      label: "Subjective Hinglish style",
+      reason: "Conversational aesthetic terms need 2–3 visual reference links.",
+      fieldKey: "definitionOfDone",
+    },
+    {
+      regex: /\bsimple\s+sa\b/i,
+      label: "Ambiguous Hinglish complexity: 'simple sa'",
+      reason: "'Simple sa' leaves exact page count and interactive features undefined.",
+      fieldKey: "scopeAndPages",
     },
     {
       regex: /\bsimple\b/i,
@@ -241,9 +267,21 @@ export function runDeterministicPass1(sourceText: string): Pass1Extraction {
       fieldKey: "timeline",
     },
     {
+      regex: /\burgently\b/i,
+      label: "Vague timeline: 'urgently'",
+      reason: "'Urgently' lacks a concrete launch date and milestone buffer.",
+      fieldKey: "timeline",
+    },
+    {
       regex: /\bsoon\b/i,
       label: "Vague timeline: 'soon'",
       reason: "'Soon' is ambiguous and can range from days to weeks.",
+      fieldKey: "timeline",
+    },
+    {
+      regex: /\b(?:thoda\s+)?jaldi\b|\bfatafat\b/i,
+      label: "Vague Hinglish timeline: 'jaldi / fatafat'",
+      reason: "Conversational urgency without a concrete target launch date.",
       fieldKey: "timeline",
     },
     {

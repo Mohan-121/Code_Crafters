@@ -2,6 +2,8 @@
 
 import {
   CheckCircle2,
+  Globe,
+  History,
   MessageSquarePlus,
   ShieldCheck,
   Sparkles,
@@ -14,6 +16,9 @@ interface HeaderBarProps {
   readinessScore: number;
   projectType?: ProjectType;
   analysisMode?: "deterministic" | "llm-verified";
+  detectedLanguageHints?: string[];
+  timelineCount: number;
+  onOpenTimeline: () => void;
   onOpenReplyMerger: () => void;
   onClearSession: () => void;
 }
@@ -23,6 +28,9 @@ export function HeaderBar({
   readinessScore,
   projectType,
   analysisMode,
+  detectedLanguageHints = [],
+  timelineCount,
+  onOpenTimeline,
   onOpenReplyMerger,
   onClearSession,
 }: HeaderBarProps) {
@@ -33,8 +41,10 @@ export function HeaderBar({
       ? "bg-amber-50 text-amber-800 border-amber-200"
       : "bg-rose-50 text-rose-700 border-rose-200";
 
+  const isMultilingual = detectedLanguageHints.length > 1;
+
   return (
-    <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
+    <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur print:hidden">
       <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
         <div className="flex items-center gap-3">
           <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-900 text-white shadow-sm">
@@ -55,13 +65,23 @@ export function HeaderBar({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           {hasAnalysis && (
             <>
               {projectType && (
                 <span className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-700">
                   <Sparkles className="h-3.5 w-3.5 text-blue-600" aria-hidden="true" />
                   {projectType}
+                </span>
+              )}
+
+              {isMultilingual && (
+                <span
+                  className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-xs font-medium text-indigo-700"
+                  title={detectedLanguageHints.join(", ")}
+                >
+                  <Globe className="h-3.5 w-3.5" aria-hidden="true" />
+                  Hinglish / Chat
                 </span>
               )}
 
@@ -74,13 +94,22 @@ export function HeaderBar({
               </div>
 
               <span
-                className="hidden rounded-md bg-slate-100 px-2 py-1 text-[11px] font-medium text-slate-600 md:inline-block"
+                className="hidden rounded-md bg-slate-100 px-2 py-1 text-[11px] font-medium text-slate-600 xl:inline-block"
                 title="Every quote is verified deterministically against the pasted text"
               >
                 {analysisMode === "llm-verified"
                   ? "LLM + Verbatim Verified"
                   : "Deterministic Verified"}
               </span>
+
+              <button
+                type="button"
+                onClick={onOpenTimeline}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+              >
+                <History className="h-3.5 w-3.5 text-blue-600" aria-hidden="true" />
+                Timeline (v{Math.max(1, timelineCount)})
+              </button>
 
               <button
                 type="button"

@@ -30,4 +30,10 @@ export const SAMPLE_PRESETS: SamplePreset[] = [
     channel: "Email",
     text: "Hi! We want a user-friendly booking web app for our dental clinic with patient login and appointment calendar. Hoping to launch soon, budget is around $2,500 and we have our brand colors ready.",
   },
+  {
+    id: "hinglish-chat",
+    label: "Hinglish Shop Chat (WhatsApp)",
+    channel: "WhatsApp",
+    text: "Bhai meri bakery ke liye ek achha sa website banana hai jaldi, simple sa design aur WhatsApp button chahiye kal tak.",
+  },
 ];

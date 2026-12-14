@@ -2,7 +2,14 @@ import {
   BRIEF_FIELD_LABELS,
   getRubricForProjectType,
 } from "@/data/completeness-rubrics";
-import { runDeterministicPass1 } from "@/lib/deterministic-parser";
+import {
+  detectLanguageHints,
+  runDeterministicPass1,
+} from "@/lib/deterministic-parser";
+import {
+  computeEffortSummary,
+  generateGuardrailClauses,
+} from "@/lib/effort-guardrails";
 import {
   BriefAnalysisResult,
   BriefField,
@@ -47,7 +54,6 @@ export function calculateReadinessScore(
   for (const r of rubric) {
     weightMap.set(r.fieldKey, r.weight);
   }
-  // targetDomain gets a small weight if not in rubric
   if (!weightMap.has("targetDomain")) {
     weightMap.set("targetDomain", 5);
   }
@@ -71,7 +77,8 @@ export function calculateReadinessScore(
 
 /**
  * Converts verified Pass 2 items + Domain-Adaptive Rubric into the complete
- * BriefReady analysis result.
+ * BriefReady analysis result (including Stage 3 Effort Summary, Guardrail Clauses,
+ * and Multilingual hints).
  */
 export function buildBriefAnalysis(
   sourceText: string,
@@ -84,6 +91,7 @@ export function buildBriefAnalysis(
     verifyExtractionVerbatim(trimmed, extraction);
   const vagueTerms = detectVagueTerms(trimmed);
   const rubric = getRubricForProjectType(extraction.projectType);
+  const detectedLanguageHints = detectLanguageHints(trimmed);
 
   // Group verified items by BriefFieldKey
   const confirmedByField = new Map<BriefFieldKey, VerifiedEvidenceItem[]>();
@@ -182,7 +190,6 @@ export function buildBriefAnalysis(
     }
   }
 
-  // Add TBC checklist items for high-risk missing decisions
   const tbcChecklistCandidates: Array<{
     fieldKey: BriefFieldKey;
     text: string;
@@ -212,10 +219,18 @@ export function buildBriefAnalysis(
     topic: m.title,
     friendlyText: m.questionFriendly,
     formalText: m.questionFormal,
-    included: m.risk === "High" || idx < 6, // Pre-select High-Risk + top items so client isn't overwhelmed
+    included: m.risk === "High" || idx < 6,
   }));
 
   const readinessScore = calculateReadinessScore(
+    briefFields,
+    extraction.projectType
+  );
+
+  // Stage 3 Improvement 2: Effort-Band Summary & Scope-Guardrail Clauses
+  const effortSummary = computeEffortSummary(extraction.projectType, confirmed);
+  const guardrailClauses = generateGuardrailClauses(
+    missing,
     briefFields,
     extraction.projectType
   );
@@ -233,5 +248,8 @@ export function buildBriefAnalysis(
     questions,
     readinessScore,
     rejectedHallucinations,
+    effortSummary,
+    guardrailClauses,
+    detectedLanguageHints,
   };
 }

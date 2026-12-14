@@ -1,4 +1,8 @@
 import { buildBriefAnalysis, calculateReadinessScore } from "@/lib/brief-engine";
+import {
+  computeEffortSummary,
+  generateGuardrailClauses,
+} from "@/lib/effort-guardrails";
 import { BriefAnalysisResult, BriefFieldKey } from "@/lib/types";
 
 export interface ReplyMergeSummary {
@@ -10,7 +14,7 @@ export interface ReplyMergeSummary {
 /**
  * Merges a client's follow-up reply into an existing BriefAnalysisResult.
  * Every newly resolved field is backed by a verbatim quote from the client reply,
- * and the Brief Readiness Score is dynamically recalculated.
+ * and the Brief Readiness Score, Effort Summary, and Guardrail Clauses update dynamically.
  */
 export function mergeClientReply(
   current: BriefAnalysisResult,
@@ -25,13 +29,11 @@ export function mergeClientReply(
     };
   }
 
-  // Analyze the follow-up reply using the same zero-hallucination two-pass pipeline
   const replyAnalysis = buildBriefAnalysis(replyTrimmed);
 
   const resolvedFields: BriefFieldKey[] = [];
   let newCitationsCount = 0;
 
-  // Map confirmed items from the reply by fieldKey
   const replyConfirmedByField = new Map<BriefFieldKey, string[]>();
   const replyQuotesByField = new Map<BriefFieldKey, string[]>();
 
@@ -47,7 +49,6 @@ export function mergeClientReply(
     newCitationsCount++;
   }
 
-  // Update briefFields where the reply provided confirmed evidence
   const updatedFields = current.briefFields.map((field) => {
     const newLabels = replyConfirmedByField.get(field.key);
     const newQuotes = replyQuotesByField.get(field.key);
@@ -69,7 +70,6 @@ export function mergeClientReply(
     };
   });
 
-  // Remove resolved items from missing & questions
   const resolvedSet = new Set(resolvedFields);
   const updatedMissing = current.missing.filter(
     (m) => !resolvedSet.has(m.fieldKey)
@@ -78,7 +78,6 @@ export function mergeClientReply(
     (q) => !resolvedSet.has(q.fieldKey)
   );
 
-  // Update checklist TBC items that are now resolved
   const updatedChecklist = current.checklist.map((item) => {
     for (const fieldKey of resolvedFields) {
       if (item.id === `chk-tbc-${fieldKey}`) {
@@ -86,7 +85,9 @@ export function mergeClientReply(
         const matchedQuotes = replyQuotesByField.get(fieldKey) ?? [];
         return {
           ...item,
-          text: matchedLabels.join("; ") || item.text.replace(" — To be confirmed", ""),
+          text:
+            matchedLabels.join("; ") ||
+            item.text.replace(" — To be confirmed", ""),
           checked: true,
           status: "confirmed" as const,
           citation: matchedQuotes[0],
@@ -96,17 +97,32 @@ export function mergeClientReply(
     return item;
   });
 
-  const updatedScore = calculateReadinessScore(updatedFields, current.projectType);
+  const updatedConfirmed = [...current.confirmed, ...replyAnalysis.confirmed];
+  const updatedScore = calculateReadinessScore(
+    updatedFields,
+    current.projectType
+  );
+  const updatedEffort = computeEffortSummary(
+    current.projectType,
+    updatedConfirmed
+  );
+  const updatedGuardrails = generateGuardrailClauses(
+    updatedMissing,
+    updatedFields,
+    current.projectType
+  );
 
   return {
     updatedResult: {
       ...current,
-      confirmed: [...current.confirmed, ...replyAnalysis.confirmed],
+      confirmed: updatedConfirmed,
       briefFields: updatedFields,
       missing: updatedMissing,
       questions: updatedQuestions,
       checklist: updatedChecklist,
       readinessScore: updatedScore,
+      effortSummary: updatedEffort,
+      guardrailClauses: updatedGuardrails,
     },
     resolvedFields,
     newCitationsCount,

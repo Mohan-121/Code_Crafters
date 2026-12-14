@@ -6,6 +6,7 @@ export interface LexiconEntry {
   category: VagueTermFlag["category"];
   explanation: string;
   suggestedClarification: string;
+  isMultilingual?: boolean;
 }
 
 export const AMBIGUITY_LEXICON: LexiconEntry[] = [
@@ -35,6 +36,16 @@ export const AMBIGUITY_LEXICON: LexiconEntry[] = [
       '"Sleek" implies polished visual design or micro-interactions that affect design effort.',
     suggestedClarification:
       "Do you have visual references or brand guidelines for the 'sleek' look you're aiming for?",
+  },
+  {
+    pattern: /\bsimple\s+sa\b/gi,
+    term: "simple sa",
+    category: "Complexity",
+    explanation:
+      'Hinglish "simple sa" minimizes scope conversationally while often hiding expectations for forms, WhatsApp links, or mobile layouts.',
+    suggestedClarification:
+      "Could you list the exact pages and features (like contact form or WhatsApp button) you want in this simple version?",
+    isMultilingual: true,
   },
   {
     pattern: /\bsimple\b/gi,
@@ -82,12 +93,52 @@ export const AMBIGUITY_LEXICON: LexiconEntry[] = [
       "Is there a fixed event or hard deadline driving the ASAP timeline?",
   },
   {
+    pattern: /\burgently\b/gi,
+    term: "urgently",
+    category: "Timeline",
+    explanation:
+      '"Urgently" conveys rush expectations without defining a realistic delivery date or rush fee.',
+    suggestedClarification:
+      "What exact launch date do you need, and are all brand assets ready to avoid delays?",
+    isMultilingual: true,
+  },
+  {
     pattern: /\bsoon\b/gi,
     term: "soon",
     category: "Timeline",
     explanation: '"Soon" can mean 3 days to one person and 3 weeks to another.',
     suggestedClarification:
       "What calendar date would you like to have the first draft and final launch ready?",
+  },
+  {
+    pattern: /\b(?:thoda\s+)?jaldi\b|\bfatafat\b/gi,
+    term: "jaldi / fatafat",
+    category: "Timeline",
+    explanation:
+      'Hinglish urgency ("jaldi" / "fatafat") does not specify a calendar deadline or review turnaround.',
+    suggestedClarification:
+      "By which exact date would you like to launch the site?",
+    isMultilingual: true,
+  },
+  {
+    pattern: /\b(?:kal|parso)\s+tak\b|\btmrw\b|\bby\s+eo[dw]\b/gi,
+    term: "relative chat deadline",
+    category: "Timeline",
+    explanation:
+      'Informal relative deadline ("kal tak", "tmrw", "by EOD/EOW") leaves timezone, deliverable scope, and feedback turnaround undefined.',
+    suggestedClarification:
+      "Does that date mean an initial design preview or the final live deployment on your domain?",
+    isMultilingual: true,
+  },
+  {
+    pattern: /\b(?:accha|achha|badhiya)\s+sa\b|\bmast\b|\bsundar\b/gi,
+    term: "achha sa / mast / sundar",
+    category: "Aesthetic",
+    explanation:
+      'Hinglish aesthetic phrasing ("achha sa", "mast", "sundar") is subjective and needs concrete reference links.',
+    suggestedClarification:
+      "Could you share 2–3 reference sites whose style matches what you have in mind?",
+    isMultilingual: true,
   },
   {
     pattern: /\bconverts?\s+better\b/gi,
@@ -117,7 +168,7 @@ export const AMBIGUITY_LEXICON: LexiconEntry[] = [
       "Should we prioritize mobile-first layouts alongside desktop, and are there specific devices/browsers to test?",
   },
   {
-    pattern: /\baffordable\b|\bcheap\b|\bbudget[- ]friendly\b/gi,
+    pattern: /\baffordable\b|\bcheap\b|\bbudget[- ]friendly\b|\b(?:thoda\s+)?sasta\b|\bkam\s+budget\b/gi,
     term: "budget-sensitive phrasing",
     category: "Scope",
     explanation:

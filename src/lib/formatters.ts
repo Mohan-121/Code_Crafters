@@ -2,7 +2,9 @@ import {
   BriefField,
   ClientQuestionItem,
   DeliverableChecklistItem,
+  EffortEstimateSummary,
   ProjectType,
+  ScopeGuardrailClause,
 } from "@/lib/types";
 
 export type QuestionTone = "friendly" | "formal";
@@ -13,8 +15,12 @@ export function formatBriefForCopy(
   readinessScore: number,
   fields: BriefField[],
   checklist: DeliverableChecklistItem[],
-  format: ExportFormat
+  format: ExportFormat,
+  effortSummary?: EffortEstimateSummary,
+  guardrailClauses?: ScopeGuardrailClause[]
 ): string {
+  const activeClauses = (guardrailClauses ?? []).filter((c) => c.included);
+
   if (format === "markdown") {
     const fieldLines = fields.map((f) => {
       const citationNote =
@@ -31,16 +37,28 @@ export function formatBriefForCopy(
         }`
     );
 
-    return [
+    const sections = [
       `# Project Brief (${projectType})`,
-      `**Brief Readiness Score:** ${readinessScore}%`,
+      `**Brief Readiness Score:** ${readinessScore}%${
+        effortSummary ? ` | **Estimated Effort Band:** ${effortSummary.band}` : ""
+      }`,
       "",
       "## Verified Scope & Decisions",
       ...fieldLines,
       "",
       "## Deliverables Checklist",
       ...checklistLines,
-    ].join("\n");
+    ];
+
+    if (activeClauses.length > 0) {
+      sections.push(
+        "",
+        "## Scope Guardrail Clauses",
+        ...activeClauses.map((c) => `- **${c.title}:** ${c.clauseText}`)
+      );
+    }
+
+    return sections.join("\n");
   }
 
   // Plain Text
@@ -56,15 +74,28 @@ export function formatBriefForCopy(
     (c) => `[${c.checked ? "x" : " "}] ${c.text}`
   );
 
-  return [
-    `PROJECT BRIEF (${projectType.toUpperCase()}) — Readiness: ${readinessScore}%`,
+  const sections = [
+    `PROJECT BRIEF (${projectType.toUpperCase()}) — Readiness: ${readinessScore}%${
+      effortSummary ? ` | Effort Band: ${effortSummary.band}` : ""
+    }`,
     "==================================================",
     ...fieldLines,
     "",
     "DELIVERABLES CHECKLIST",
     "----------------------",
     ...checklistLines,
-  ].join("\n");
+  ];
+
+  if (activeClauses.length > 0) {
+    sections.push(
+      "",
+      "SCOPE GUARDRAIL CLAUSES",
+      "-----------------------",
+      ...activeClauses.map((c, idx) => `${idx + 1}. ${c.title}: ${c.clauseText}`)
+    );
+  }
+
+  return sections.join("\n");
 }
 
 export function formatQuestionsForCopy(

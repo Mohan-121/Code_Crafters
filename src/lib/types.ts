@@ -122,6 +122,56 @@ export interface RejectedHallucination {
   reason: string;
 }
 
+// --- Stage 3 Improvement 2: Effort-Band Estimator & Scope-Guardrail Clauses ---
+export type EffortBand = "Low" | "Standard" | "High";
+
+export interface ComplexityDriver {
+  id: string;
+  label: string;
+  citation: string;
+  impact: "Low" | "Medium" | "High";
+}
+
+export interface EffortEstimateSummary {
+  band: EffortBand;
+  summary: string;
+  drivers: ComplexityDriver[];
+}
+
+export interface ScopeGuardrailClause {
+  id: string;
+  title: string;
+  triggerRisk: RiskLevel;
+  reason: string;
+  clauseText: string;
+  included: boolean;
+}
+
+// --- Stage 3 Improvement 1: Multi-Turn Discovery Timeline & Diff Audit Trail ---
+export type DiscoveryEventKind = "initial" | "reply_merged" | "manual_edit";
+
+export interface FieldDiffEntry {
+  key: BriefFieldKey;
+  label: string;
+  previousValue: string;
+  newValue: string;
+  previousStatus: BriefField["status"];
+  newStatus: BriefField["status"];
+  newCitations: string[];
+}
+
+export interface DiscoverySnapshot {
+  id: string;
+  version: number;
+  timestamp: string;
+  kind: DiscoveryEventKind;
+  summary: string;
+  replySnippet?: string;
+  readinessScore: number;
+  briefFields: BriefField[];
+  diffs: FieldDiffEntry[];
+}
+
 export interface BriefAnalysisResult {
   sourceText: string;
   projectType: ProjectType;
@@ -135,4 +185,7 @@ export interface BriefAnalysisResult {
   questions: ClientQuestionItem[];
   readinessScore: number;
   rejectedHallucinations: RejectedHallucination[];
+  effortSummary: EffortEstimateSummary;
+  guardrailClauses: ScopeGuardrailClause[];
+  detectedLanguageHints: string[];
 }
